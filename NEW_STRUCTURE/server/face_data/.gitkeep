@@ -1,0 +1,11 @@
+# Face data will be stored here
+# One JSON file per person
+
+# Example format:
+# {
+#   "name": "John Doe",
+#   "descriptors": [
+#     [0.123, 0.456, ...],  // 128-dimensional vector
+#     [0.789, 0.012, ...]
+#   ]
+# }

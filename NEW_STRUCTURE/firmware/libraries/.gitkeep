@@ -1,0 +1,6 @@
+# Arduino Libraries
+# Place any additional Arduino libraries here if needed
+# 
+# Required libraries (install via Arduino IDE Library Manager):
+# - ArduinoJson (>= 6.0.0)
+# - ESP32 (by Espressif)

@@ -1,0 +1,7 @@
+# Models will be downloaded here by the download-models.js script
+# Do not edit manually
+
+# Required models:
+# - ssd_mobilenetv1_model (face detection)
+# - face_landmark_68_model (facial landmarks)  
+# - face_recognition_model (face descriptors)

@@ -1,0 +1,37 @@
+# Development override
+# Usage: docker-compose -f docker-compose.yml -f docker/docker-compose.dev.yml up
+
+version: '3.8'
+
+services:
+  face-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder  # Use builder stage for development
+    
+    environment:
+      - NODE_ENV=development
+      - DEBUG=*
+    
+    volumes:
+      # Mount source code cho hot-reload
+      - ./server/src:/app/src:ro
+      - ./server/public:/app/public:ro
+      
+      # Node modules từ container (không mount)
+      - /app/node_modules
+    
+    # Override command để dùng nodemon
+    command: npx nodemon src/server.js
+    
+    ports:
+      # Thêm debug port
+      - "9229:9229"
+    
+    # Disable resource limits cho development
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G

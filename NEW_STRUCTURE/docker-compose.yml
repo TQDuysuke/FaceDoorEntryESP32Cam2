@@ -1,0 +1,194 @@
+version: '3.8'
+
+services:
+  # Python Face Recognition Service
+  face-recognition:
+    build:
+      context: ./python-services/recognition
+      dockerfile: Dockerfile
+    container_name: face-recognition-service
+    
+    ports:
+      - "3002:3002"
+    
+    environment:
+      - PYTHONUNBUFFERED=1
+    
+    volumes:
+      # Share face_data with other services
+      - ./server/face_data:/app/../server/face_data:ro
+    
+    networks:
+      - esp32-network
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; r = requests.get('http://localhost:3002/health'); exit(0 if r.status_code == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Python Face Learning Service
+  face-learning:
+    build:
+      context: ./python-services/learning
+      dockerfile: Dockerfile
+    container_name: face-learning-service
+    
+    ports:
+      - "3001:3001"
+    
+    environment:
+      - PYTHONUNBUFFERED=1
+      - RECOGNITION_SERVICE_URL=http://face-recognition:3002
+    
+    volumes:
+      # Write access to face_data
+      - ./server/face_data:/app/../server/face_data
+    
+    networks:
+      - esp32-network
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; r = requests.get('http://localhost:3001/health'); exit(0 if r.status_code == 200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Node.js Face Recognition Server (Main Gateway)
+  face-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_ENV: production
+    container_name: esp32-face-recognition-server
+    
+    ports:
+      - "${PORT:-3000}:3000"
+    
+    environment:
+      # Server configuration
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      
+      # Python Services URLs
+      - LEARNING_SERVICE_URL=http://face-learning:3001
+      - RECOGNITION_SERVICE_URL=http://face-recognition:3002
+      
+      # ESP32 configuration
+      - ESP32_IP=${ESP32_IP:-192.168.1.100}
+      
+      # Performance tuning
+      - NODE_OPTIONS=--max-old-space-size=512
+      - UV_THREADPOOL_SIZE=4
+      
+      # Recognition settings
+      - RECOGNITION_THROTTLE=${RECOGNITION_THROTTLE:-500}
+      
+      # Security (optional)
+      - API_KEY=${API_KEY:-}
+      - ENABLE_AUTH=${ENABLE_AUTH:-false}
+    
+    volumes:
+      # Persistent face data storage (read-only, Python services manage it)
+      - ./server/face_data:/app/face_data:ro
+      
+      # Logs (optional)
+      - ./logs:/app/logs
+    
+    networks:
+      - esp32-network
+    
+    depends_on:
+      face-recognition:
+        condition: service_healthy
+      face-learning:
+        condition: service_healthy
+    
+    # Resource limits (reduced since no workers)
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Nginx reverse proxy (optional - cho production)
+  nginx:
+    image: nginx:alpine
+    container_name: esp32-nginx-proxy
+    
+    ports:
+      - "80:80"
+      - "443:443"
+    
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/ssl:/etc/nginx/ssl:ro  # SSL certificates
+    
+    depends_on:
+      - face-server
+    
+    networks:
+      - esp32-network
+    
+    restart: unless-stopped
+    
+    profiles:
+      - production  # Chỉ chạy khi: docker-compose --profile production up
+
+  # Watchtower - auto update containers (optional)
+  watchtower:
+    image: containrrr/watchtower
+    container_name: esp32-watchtower
+    
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    
+    environment:
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_POLL_INTERVAL=86400  # Check daily
+    
+    restart: unless-stopped
+    
+    profiles:
+      - auto-update
+
+networks:
+  esp32-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  face_data:
+    driver: local
+  models:
+    driver: local
+  logs:
+    driver: local

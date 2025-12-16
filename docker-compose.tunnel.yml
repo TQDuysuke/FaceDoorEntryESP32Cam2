@@ -1,0 +1,36 @@
+version: '3.8'
+
+# Docker Compose cho Cloudflare Tunnel deployment
+# 
+# LƯU Ý: Cloudflared chạy trên máy HOST (không phải trong Docker)
+# File này chỉ chứa Face Recognition Server
+# 
+# Setup Cloudflared trên host:
+#   1. Install: winget install --id Cloudflare.cloudflared
+#   2. Create tunnel: cloudflared tunnel create esp32-face-server
+#   3. Config: Tạo cloudflared-config.yml trỏ đến localhost:3000
+#   4. Run: cloudflared tunnel --config cloudflared-config.yml run
+#
+# Sau đó chạy Docker container này:
+#   docker-compose -f docker-compose.tunnel.yml up -d
+
+services:
+  # Face Recognition Server
+  face-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: esp32-face-server
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      # ESP32_IP không cần thiết với Command Queue
+      # Command được trả về trong response của /push-frame
+    volumes:
+      - ./face_data:/app/face_data
+      - ./models:/app/models
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.0

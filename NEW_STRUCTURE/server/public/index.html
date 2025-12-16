@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1976d2">
+    <title>ESP32-CAM Face Recognition</title>
+    
+    <!-- Material UI Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <span class="material-icons header-icon">videocam</span>
+                <div>
+                    <h1>Face Recognition</h1>
+                    <p class="subtitle">ESP32-CAM AI System</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Status Panel -->
+        <section class="status-panel">
+            <div class="section-header">
+                <span class="material-icons">info</span>
+                <h2>System Status</h2>
+            </div>
+            <div class="status-grid">
+                <div class="status-item">
+                    <span class="material-icons status-icon">dns</span>
+                    <div class="status-content">
+                        <span class="label">Server</span>
+                        <span class="value" id="serverStatus">Loading...</span>
+                    </div>
+                </div>
+                <div class="status-item">
+                    <span class="material-icons status-icon">camera</span>
+                    <div class="status-content">
+                        <span class="label">ESP32-CAM</span>
+                        <span class="value" id="esp32Status">Loading...</span>
+                    </div>
+                </div>
+                <div class="status-item">
+                    <span class="material-icons status-icon">speed</span>
+                    <div class="status-content">
+                        <span class="label">FPS</span>
+                        <span class="value" id="fps">0</span>
+                    </div>
+                </div>
+                <div class="status-item">
+                    <span class="material-icons status-icon">face</span>
+                    <div class="status-content">
+                        <span class="label">Trained Faces</span>
+                        <span class="value" id="faceCount">0</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Video Stream -->
+        <section class="stream-panel">
+            <div class="section-header">
+                <span class="material-icons">play_circle</span>
+                <h2>Live Stream</h2>
+            </div>
+            <div class="stream-container">
+                <img id="stream" src="/stream" alt="Video Stream">
+                <div class="stream-overlay" id="overlay"></div>
+            </div>
+        </section>
+
+        <!-- Controls -->
+        <section class="control-panel">
+            <div class="section-header">
+                <span class="material-icons">settings_remote</span>
+                <h2>Controls</h2>
+            </div>
+            <div class="button-group">
+                <button class="btn btn-primary" onclick="openDoor()">
+                    <span class="material-icons">lock_open</span>
+                    <span>Open Door (3s)</span>
+                </button>
+                <button class="btn btn-danger" onclick="closeDoor()">
+                    <span class="material-icons">lock</span>
+                    <span>Close Door</span>
+                </button>
+                <button class="btn btn-secondary" onclick="refreshStatus()">
+                    <span class="material-icons">refresh</span>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Face Management -->
+        <section class="face-panel">
+            <div class="section-header">
+                <span class="material-icons">face</span>
+                <h2>Face Management</h2>
+            </div>
+            
+            <!-- Learn New Face -->
+            <div class="learn-section">
+                <h3>
+                    <span class="material-icons section-icon">school</span>
+                    Learn New Face
+                </h3>
+                <div class="input-group">
+                    <span class="material-icons input-icon">person</span>
+                    <input type="text" id="faceName" placeholder="Enter name" class="input">
+                </div>
+                <div class="input-group">
+                    <span class="material-icons input-icon">filter_9_plus</span>
+                    <input type="number" id="sampleCount" value="5" min="3" max="10" placeholder="Number of samples" class="input">
+                </div>
+                <div class="progress-bar" id="learnProgress" style="display: none;">
+                    <div class="progress-fill" id="progressFill">0%</div>
+                </div>
+                <button class="btn btn-success btn-large" onclick="learnFromCurrentFrame()" id="learnFromFrameBtn">
+                    <span class="material-icons">photo_camera</span>
+                    <span>Capture from Stream</span>
+                </button>
+                <p class="hint">
+                    <span class="material-icons hint-icon">info</span>
+                    Capture 3-10 samples from live video
+                </p>
+                <div class="divider"></div>
+                <input type="file" id="faceImages" multiple accept="image/*" class="file-input">
+                <button class="btn btn-success btn-large" onclick="learnFace()">
+                    <span class="material-icons">cloud_upload</span>
+                    <span>Upload Photos</span>
+                </button>
+                <p class="hint">
+                    <span class="material-icons hint-icon">info</span>
+                    Upload 3-10 photos from different angles
+                </p>
+            </div>
+
+            <!-- Trained Faces List -->
+            <div class="faces-list">
+                <h3>
+                    <span class="material-icons section-icon">groups</span>
+                    Trained Faces
+                </h3>
+                <div id="facesList" class="faces-grid">
+                    <!-- Dynamically populated -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Recognition Log -->
+        <section class="results-panel">
+            <div class="section-header">
+                <span class="material-icons">psychology</span>
+                <h2>Recognition Log</h2>
+                <button class="btn btn-small" onclick="clearRecognitionLog()">
+                    <span class="material-icons">delete_sweep</span>
+                    Clear
+                </button>
+            </div>
+            <div class="recognition-settings">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="autoUnlock" checked>
+                    <span>Auto unlock door when recognized</span>
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="playSound" checked>
+                    <span>Play sound on recognition</span>
+                </label>
+            </div>
+            <div id="recognitionLog" class="recognition-log">
+                <div class="empty-state">
+                    <span class="material-icons empty-icon">visibility_off</span>
+                    <p>Waiting for face detection...</p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <p>ESP32-CAM Face Recognition System v5.0.0 (Python AI)</p>
+            <p><a href="https://github.com/yourusername/esp32-face-recognition" target="_blank">GitHub</a> | 
+               <a href="/api/status" target="_blank">API Status</a></p>
+        </footer>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
