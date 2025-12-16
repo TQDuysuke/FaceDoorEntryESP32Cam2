@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-CAM Face Recognition (Server-Side AI)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            padding: 30px;
+        }
+
+        .video-section {
+            background: #f5f5f5;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            padding-bottom: 75%;
+            background: #000;
+        }
+
+        #stream {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .detection-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+
+        .controls-section {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-group {
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 10px;
+            border: 2px solid #e0e0e0;
+        }
+
+        .control-group h3 {
+            margin-bottom: 15px;
+            color: #667eea;
+            font-size: 1.2em;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        input[type="text"],
+        input[type="file"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            margin-bottom: 10px;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .status-box {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 10px;
+            min-height: 80px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .status-box p {
+            margin: 5px 0;
+            color: #856404;
+            font-weight: 500;
+            font-size: 0.9em;
+        }
+
+        .face-list {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .face-item {
+            background: white;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .face-item button {
+            min-width: 60px;
+            padding: 5px 10px;
+            font-size: 0.9em;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            background: #667eea;
+            color: white;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 ESP32-CAM Face Recognition</h1>
+            <p>Server-Side AI Processing với Face-API.js</p>
+        </div>
+
+        <div class="content">
+            <div class="video-section">
+                <div class="video-container">
+                    <img id="stream" src="/stream" alt="Camera Stream">
+                    <canvas id="overlay" class="detection-overlay"></canvas>
+                </div>
+            </div>
+
+            <div class="controls-section">
+                <div class="control-group">
+                    <h3>🎯 Nhận diện tự động</h3>
+                    <div class="button-group">
+                        <button class="btn-success" onclick="startAutoRecognize()">Bắt đầu</button>
+                        <button class="btn-danger" onclick="stopAutoRecognize()">Dừng</button>
+                    </div>
+                    <p style="font-size: 0.9em; margin-top: 10px; color: #666;">
+                        Tự động nhận diện và mở cửa
+                    </p>
+                </div>
+
+                <div class="control-group">
+                    <h3>👤 Học khuôn mặt mới</h3>
+                    <input type="text" id="learnName" placeholder="Nhập tên người dùng...">
+                    <input type="number" id="sampleCount" value="5" min="3" max="10" placeholder="Số mẫu (3-10)">
+                    <div class="progress-bar" id="learnProgress" style="display: none;">
+                        <div class="progress-fill" id="progressFill">0%</div>
+                    </div>
+                    <button class="btn-primary" onclick="learnFromCamera()">Học từ Camera</button>
+                    <p style="font-size: 0.9em; margin-top: 10px; color: #666;">
+                        Hoặc upload ảnh:
+                    </p>
+                    <input type="file" id="imageFiles" multiple accept="image/*">
+                    <button class="btn-secondary" onclick="learnFromUpload()">Upload & Học</button>
+                </div>
+
+                <div class="control-group">
+                    <h3>📋 Danh sách người dùng</h3>
+                    <div class="face-list" id="faceList">
+                        <p style="text-align: center; color: #999;">Đang tải...</p>
+                    </div>
+                    <button class="btn-danger" onclick="deleteAll()" style="width: 100%; margin-top: 10px;">
+                        Xóa tất cả
+                    </button>
+                </div>
+
+                <div class="control-group">
+                    <h3>🚪 Điều khiển cửa</h3>
+                    <div class="button-group">
+                        <button class="btn-success" onclick="openDoor()">Mở cửa</button>
+                        <button class="btn-danger" onclick="closeDoor()">Đóng</button>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <h3>📊 Trạng thái</h3>
+                    <div class="status-box" id="statusBox">
+                        <p>Đang kết nối...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let autoRecognizeInterval = null;
+        let isLearning = false;
+
+        // Tự động nhận diện
+        async function startAutoRecognize() {
+            if (autoRecognizeInterval) return;
+            
+            updateStatus('Bắt đầu nhận diện tự động...');
+            autoRecognizeInterval = setInterval(async () => {
+                try {
+                    const response = await fetch('/api/recognize');
+                    const data = await response.json();
+                    
+                    if (data.results && data.results.length > 0) {
+                        const names = data.results.map(r => 
+                            `${r.name} (${(r.confidence * 100).toFixed(0)}%)`
+                        ).join(', ');
+                        
+                        updateStatus(`Phát hiện: ${names}${data.doorOpened ? ' - Đã mở cửa!' : ''}`);
+                    } else if (data.faces === 0) {
+                        updateStatus('Không thấy khuôn mặt');
+                    }
+                } catch (error) {
+                    console.error('Recognition error:', error);
+                }
+            }, 2000);
+        }
+
+        function stopAutoRecognize() {
+            if (autoRecognizeInterval) {
+                clearInterval(autoRecognizeInterval);
+                autoRecognizeInterval = null;
+                updateStatus('Đã dừng nhận diện tự động');
+            }
+        }
+
+        // Học từ camera
+        async function learnFromCamera() {
+            const name = document.getElementById('learnName').value.trim();
+            const samples = parseInt(document.getElementById('sampleCount').value);
+            
+            if (!name) {
+                alert('Vui lòng nhập tên!');
+                return;
+            }
+
+            if (isLearning) return;
+            isLearning = true;
+
+            const progressBar = document.getElementById('learnProgress');
+            const progressFill = document.getElementById('progressFill');
+            progressBar.style.display = 'block';
+
+            try {
+                updateStatus(`Đang học khuôn mặt: ${name}... (${samples} mẫu)`);
+                
+                for (let i = 0; i < samples; i++) {
+                    const progress = ((i + 1) / samples * 100).toFixed(0);
+                    progressFill.style.width = progress + '%';
+                    progressFill.textContent = progress + '%';
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+
+                const response = await fetch('/api/learn-from-camera', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, samples })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus(`✓ Đã học thành công: ${name}`);
+                    loadFaceList();
+                } else {
+                    updateStatus(`✗ Lỗi: ${data.error}`);
+                }
+            } catch (error) {
+                updateStatus(`✗ Lỗi: ${error.message}`);
+            } finally {
+                isLearning = false;
+                progressBar.style.display = 'none';
+                progressFill.style.width = '0%';
+            }
+        }
+
+        // Học từ upload
+        async function learnFromUpload() {
+            const name = document.getElementById('learnName').value.trim();
+            const files = document.getElementById('imageFiles').files;
+            
+            if (!name) {
+                alert('Vui lòng nhập tên!');
+                return;
+            }
+
+            if (files.length === 0) {
+                alert('Vui lòng chọn ảnh!');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('name', name);
+            
+            for (let file of files) {
+                formData.append('images', file);
+            }
+
+            try {
+                updateStatus(`Đang upload và học ${files.length} ảnh...`);
+                
+                const response = await fetch('/api/learn', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus(`✓ ${data.message}`);
+                    loadFaceList();
+                    document.getElementById('imageFiles').value = '';
+                } else {
+                    updateStatus(`✗ Lỗi: ${data.error}`);
+                }
+            } catch (error) {
+                updateStatus(`✗ Lỗi: ${error.message}`);
+            }
+        }
+
+        // Load danh sách người dùng
+        async function loadFaceList() {
+            try {
+                const response = await fetch('/api/faces');
+                const data = await response.json();
+                
+                const listEl = document.getElementById('faceList');
+                
+                if (data.faces.length === 0) {
+                    listEl.innerHTML = '<p style="text-align: center; color: #999;">Chưa có người dùng</p>';
+                } else {
+                    listEl.innerHTML = data.faces.map(face => `
+                        <div class="face-item">
+                            <div>
+                                <strong>${face.name}</strong>
+                                <span class="badge">${face.samples} mẫu</span>
+                            </div>
+                            <button class="btn-danger" onclick="deleteFace('${face.name}')">Xóa</button>
+                        </div>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('Error loading faces:', error);
+            }
+        }
+
+        // Xóa một người dùng
+        async function deleteFace(name) {
+            if (!confirm(`Xóa ${name}?`)) return;
+            
+            try {
+                const response = await fetch(`/api/face/${name}`, {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus(`Đã xóa: ${name}`);
+                    loadFaceList();
+                }
+            } catch (error) {
+                updateStatus(`Lỗi: ${error.message}`);
+            }
+        }
+
+        // Xóa tất cả
+        async function deleteAll() {
+            if (!confirm('Xóa toàn bộ dữ liệu?')) return;
+            
+            try {
+                const response = await fetch('/api/faces', {
+                    method: 'DELETE'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    updateStatus('Đã xóa toàn bộ dữ liệu');
+                    loadFaceList();
+                }
+            } catch (error) {
+                updateStatus(`Lỗi: ${error.message}`);
+            }
+        }
+
+        // Điều khiển cửa
+        async function openDoor() {
+            try {
+                await fetch('/api/relay', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'open', duration: 2000 })
+                });
+                updateStatus('Đã mở cửa (2s)');
+            } catch (error) {
+                updateStatus(`Lỗi: ${error.message}`);
+            }
+        }
+
+        async function closeDoor() {
+            try {
+                await fetch('/api/relay', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'close' })
+                });
+                updateStatus('Đã đóng cửa');
+            } catch (error) {
+                updateStatus(`Lỗi: ${error.message}`);
+            }
+        }
+
+        // Cập nhật status
+        function updateStatus(message) {
+            const statusBox = document.getElementById('statusBox');
+            const timestamp = new Date().toLocaleTimeString();
+            const newMessage = `<p>[${timestamp}] ${message}</p>`;
+            statusBox.innerHTML = newMessage + statusBox.innerHTML;
+            
+            // Giới hạn số dòng
+            const lines = statusBox.querySelectorAll('p');
+            if (lines.length > 10) {
+                lines[lines.length - 1].remove();
+            }
+        }
+
+        // Load status định kỳ
+        async function updateServerStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                
+                if (data.server) {
+                    const status = `Server: ${data.server.modelLoaded ? '✓ AI Ready' : '✗ AI Disabled'} | Faces: ${data.server.facesCount}`;
+                    // updateStatus(status);
+                }
+            } catch (error) {
+                // Silent fail
+            }
+        }
+
+        // Init
+        loadFaceList();
+        setInterval(updateServerStatus, 10000);
+        setInterval(loadFaceList, 5000);
+
+        // Xử lý stream error
+        document.getElementById('stream').onerror = function() {
+            updateStatus('⚠ Không thể kết nối camera!');
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # Node.js Face Recognition Server
+  face-server:
+    build: .
+    container_name: esp32-face-server
+    ports:
+      - "3000:3000"
+    environment:
+      - ESP32_IP=${ESP32_IP:-192.168.1.100}
+      - PORT=3000
+      - NODE_ENV=production
+      # Tối ưu Node.js performance
+      - NODE_OPTIONS=--max-old-space-size=512
+      - UV_THREADPOOL_SIZE=4
+    # Giới hạn tài nguyên để tránh quá tải
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 768M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    volumes:
+      # Mount face_data để lưu trữ persistent
+      - ./face_data:/app/face_data
+      # Mount models (nếu đã tải trước)
+      - ./models:/app/models
+      # Optional: mount code để development
+      # - ./server_advanced.js:/app/server_advanced.js
+      # - ./public:/app/public
+    networks:
+      - esp32-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  esp32-network:
+    driver: bridge
+
+volumes:
+  face_data:
+    driver: local
