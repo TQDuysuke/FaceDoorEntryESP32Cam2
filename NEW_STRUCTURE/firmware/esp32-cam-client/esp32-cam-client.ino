@@ -33,11 +33,11 @@
 // ============================================
 
 // WiFi credentials
-const char* WIFI_SSID = "Homelab 2.4G";      // Thay đổi tên WiFi
-const char* WIFI_PASSWORD = "thanganbikhung";    // Thay đổi mật khẩu WiFi
+const char* WIFI_SSID = "AIoTlab 2.4G";      // Thay đổi tên WiFi
+const char* WIFI_PASSWORD = "1234567890";    // Thay đổi mật khẩu WiFi
 
 // Server configuration
-String SERVER_IP = "192.168.1.36";               // IP máy chạy Node.js server
+String SERVER_IP = "192.168.1.5";               // IP máy chạy Node.js server
 int SERVER_PORT = 3000;
 String PUSH_ENDPOINT = "/push-frame";
 
